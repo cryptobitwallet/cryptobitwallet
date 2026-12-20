@@ -3,14 +3,8 @@ import { Chat, Alerts } from "./Community.jsx";
 import React, { useState as state, useEffect as effect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
-import {
-  Wallet,
-  Layers,
-  ArrowUpRight,
-  ScanSearch,
-  ChartPie,
-  ShieldCheck,
-} from "lucide-react";
+import { Layers } from "lucide-react";
+import Home from "./Home.jsx";
 import { BrowserProvider, formatEther, isHexString } from "ethers";
 import "./style.css";
 import WalletDialog from "./WalletDialog.jsx";
@@ -58,6 +52,25 @@ function App() {
       B(false);
     }
   }
+  if (user === undefined)
+    return (
+      <main role="status" className="py-10">
+        Loading…
+      </main>
+    );
+  if (!user)
+    return (
+      <Home
+        login={login}
+        change={(value) => {
+          L(value);
+          M("");
+        }}
+        submit={submit}
+        busy={busy}
+        msg={msg}
+      />
+    );
   return (
     <>
       <header>
@@ -65,116 +78,17 @@ function App() {
           <Layers size={39} className="mark" />
           CryptoBitWallet
         </div>
-        {user ? (
-          <button
-            onClick={async () => {
-              await db.auth.signOut({ scope: "local" });
-              await endPairing().catch(() => {});
-            }}
-          >
-            Sign out
-          </button>
-        ) : (
-          <button
-            onClick={() => {
-              L(!login);
-              M("");
-            }}
-          >
-            {login ? "Create account" : "Sign in"} <ArrowUpRight size={17} />
-          </button>
-        )}
+        <button
+          onClick={async () => {
+            await db.auth.signOut({ scope: "local" });
+            await endPairing().catch(() => {});
+          }}
+        >
+          Sign out
+        </button>
       </header>
       <main>
-        {user === undefined ? (
-          "Loading…"
-        ) : user ? (
-          <Dashboard key={user.id} user={user} />
-        ) : (
-          <>
-            <div className="hero">
-              <section>
-                <div className="row text-violet-300 text-sm">
-                  <span className="size-2 bg-emerald-300 rounded-full" />{" "}
-                  Ethereum · Sepolia testnet
-                </div>
-                <h1>
-                  Your crypto,
-                  <br />
-                  <em>in clear view.</em>
-                </h1>
-                <p className="text-lg max-w-md">
-                  Track your ETH balance, verify transfers and try payments on
-                  Sepolia in one place.
-                </p>
-                <div className="row mt-7">
-                  <ShieldCheck />
-                  <small>You approve connections in your wallet.</small>
-                </div>
-              </section>
-              <form onSubmit={submit}>
-                <h2>{login ? "Welcome back" : "Create your account"}</h2>
-                <label>
-                  Email address
-                  <input
-                    required
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                  />
-                </label>
-                <label>
-                  Password
-                  <input
-                    required
-                    name="password"
-                    type="password"
-                    minLength={login ? 1 : 10}
-                    autoComplete={login ? "current-password" : "new-password"}
-                    placeholder={
-                      login ? "Your password" : "At least 10 characters"
-                    }
-                  />
-                </label>
-                <button disabled={busy} className="primary">
-                  {busy ? "Please wait…" : login ? "Sign in" : "Create account"}{" "}
-                  →
-                </button>
-                {msg && <p role="status">{msg}</p>}
-                <small>
-                  Administrators can review your email, connected public
-                  address, wallet name, transaction hashes and support requests.
-                </small>
-              </form>
-            </div>
-            <div className="tiles">
-              {[
-                [
-                  ChartPie,
-                  "Portfolio",
-                  "Track ETH, USDT, USDC and WBTC in USD.",
-                ],
-                [
-                  ScanSearch,
-                  "Transaction lookup",
-                  "Check status, recipient and amount by hash.",
-                ],
-                [
-                  Wallet,
-                  "Test payments",
-                  "Review the recipient and amount before you send.",
-                ],
-              ].map(([I, t, d]) => (
-                <section className="box" key={t}>
-                  <I size={29} />
-                  <h3>{t}</h3>
-                  <p>{d}</p>
-                </section>
-              ))}
-            </div>
-          </>
-        )}
+        <Dashboard key={user.id} user={user} />
       </main>
       <footer>
         © CryptoBitWallet
