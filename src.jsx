@@ -10,9 +10,13 @@ import "./style.css";
 import WalletDialog from "./WalletDialog.jsx";
 import { watchBalance } from "./watch.mjs";
 import Accounts from "./Accounts.jsx";
+import { Team, StaffDesk, SetPassword } from "./Staff.jsx";
 import { verify } from "./verify.mjs";
 import { pair, endPairing } from "./wallet.mjs";
 import { reviewPayment, sendTestPayment } from "./payment.mjs";
+const inviteLink =
+  location.pathname === "/staff" &&
+  new URLSearchParams(location.hash.slice(1)).get("type") === "invite";
 const db = createClient(
   "https://eltpdhttdrwpeajncvtq.supabase.co",
   "sb_publishable_mt20wguPn9b4EvuE0_qwhg_A7Z0bxxw",
@@ -24,8 +28,9 @@ window.addEventListener("eip6963:announceProvider", (e) =>
 );
 window.dispatchEvent(new Event("eip6963:requestProvider"));
 function App() {
+  const [setup, setupMode] = state(inviteLink);
   const [user, U] = state(),
-    [login, L] = state(location.pathname === "/admin"),
+    [login, L] = state(["/admin", "/staff"].includes(location.pathname)),
     [msg, M] = state(""),
     [busy, B] = state(false);
   effect(() => {
@@ -63,7 +68,7 @@ function App() {
       <Home
         login={login}
         change={(value) => {
-          L(value);
+          L(location.pathname === "/staff" || value);
           M("");
         }}
         submit={submit}
@@ -81,6 +86,7 @@ function App() {
         <button
           onClick={async () => {
             await db.auth.signOut({ scope: "local" });
+            setupMode(false);
             await endPairing().catch(() => {});
           }}
         >
@@ -88,7 +94,11 @@ function App() {
         </button>
       </header>
       <main>
-        <Dashboard key={user.id} user={user} />
+        {setup ? (
+          <SetPassword db={db} user={user} done={() => setupMode(false)} />
+        ) : (
+          <Dashboard key={user.id} user={user} />
+        )}
       </main>
       <footer>
         © CryptoBitWallet
@@ -100,7 +110,11 @@ function App() {
 function Dashboard({ user }) {
   const admin = user.id === "d7c8c6d5-6bc1-41b9-936d-979469d277b7";
   const [tab, T] = state(
-      admin && location.pathname === "/admin" ? "Admin" : "Portfolio",
+      admin && location.pathname === "/admin"
+        ? "Admin"
+        : location.pathname === "/staff"
+          ? "Customers"
+          : "Portfolio",
     ),
     [events, E] = state([]),
     [users, A] = state([]),
@@ -119,10 +133,15 @@ function Dashboard({ user }) {
     return () => window.removeEventListener("eip6963:announceProvider", update);
   }, []);
   const [active, allow] = state(null);
+  const [staff, setStaff] = state(null);
   effect(() => {
     let live = true;
     async function check() {
-      const r = await db.rpc("active_member");
+      const [r, role] = await Promise.all([
+        db.rpc("active_member"),
+        db.rpc("is_support_staff"),
+      ]);
+      if (live) setStaff(role.data === true);
       if (live) allow(r.error ? "error" : r.data);
     }
     check();
@@ -256,6 +275,7 @@ function Dashboard({ user }) {
           "Verify",
           "Pay",
           "Support",
+          ...(staff ? ["Customers"] : []),
           ...(admin ? ["Admin"] : []),
         ].map((t) => (
           <button
@@ -281,6 +301,16 @@ function Dashboard({ user }) {
           {error}
         </p>
       )}
+      {tab === "Customers" &&
+        (staff ? (
+          <StaffDesk db={db} me={user.id} />
+        ) : (
+          <p>
+            {staff === null
+              ? "Checking staff access…"
+              : "No staff access. Contact the administrator or choose Portfolio."}
+          </p>
+        ))}
       {tab === "History" && <History db={db} wallet={wallet} events={events} />}
       {tab === "Portfolio" && wallet?.network === "Ethereum" && (
         <Portfolio key={wallet.address} wallet={wallet} />
@@ -455,6 +485,9 @@ function Dashboard({ user }) {
         <p className="break-all" role="status">
           {msg}
         </p>
+      )}
+      {admin && tab === "Admin" && (
+        <Team users={users} me={user.id} db={db} refresh={refresh} />
       )}
       {admin && tab === "Admin" && (
         <Accounts

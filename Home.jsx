@@ -219,7 +219,8 @@ export default function Home({ login, change, submit, busy, msg }) {
     ref.current.showModal();
   }
   useEffect(() => {
-    if (location.pathname === "/admin") ref.current.showModal();
+    if (["/admin", "/staff"].includes(location.pathname))
+      ref.current.showModal();
   }, []);
   return (
     <div className="landing" id="top">
@@ -353,7 +354,11 @@ export default function Home({ login, change, submit, busy, msg }) {
             </button>
           </div>
           <h2 id="accessTitle">
-            {login ? "Welcome back" : "Create your account"}
+            {login
+              ? location.pathname === "/staff"
+                ? "Staff sign-in"
+                : "Welcome back"
+              : "Create your account"}
           </h2>
           <label>
             Email address
@@ -370,7 +375,7 @@ export default function Home({ login, change, submit, busy, msg }) {
             <span className="password">
               <input
                 name="password"
-                    key={login ? "login" : "register"}
+                key={login ? "login" : "register"}
                 type={show ? "text" : "password"}
                 minLength={login ? 1 : 10}
                 required
@@ -391,20 +396,30 @@ export default function Home({ login, change, submit, busy, msg }) {
             {busy ? "Please wait…" : login ? "Sign in" : "Create account"}
             <ArrowRight size={17} />
           </button>
-          <button
-            type="button"
-            className="plain"
-            disabled={busy}
-            onClick={() => {
-              toggle(false);
-              change(!login);
-            }}
-          >
-            {login ? "New here? Create account" : "Already registered? Sign in"}
-          </button>
+          {location.pathname === "/staff" ? (
+            <small>
+              Use your invited staff account. Contact the administrator if you
+              need access.
+            </small>
+          ) : (
+            <button
+              type="button"
+              className="plain"
+              disabled={busy}
+              onClick={() => {
+                toggle(false);
+                change(!login);
+              }}
+            >
+              {login
+                ? "New here? Create account"
+                : "Already registered? Sign in"}
+            </button>
+          )}
           <small>
             Administrators can review your email, connected public address,
-            wallet name, transaction hashes and support requests.
+            wallet name, transaction hashes and support requests. Assigned staff
+            can see your email and support conversation.
           </small>
         </form>
       </dialog>

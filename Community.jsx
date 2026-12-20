@@ -121,8 +121,8 @@ export function Chat({ db, member, me, title }) {
     <section className="box">
       <h2>{title}</h2>
       <small>
-        Private conversation with support · Latest 100 messages · Updates every
-        5 seconds
+        Administrators and assigned staff can read this thread · Latest 100
+        messages · Updates every 5 seconds
       </small>
       <div className="messages" ref={bottom} role="log">
         {!messages.length && <p>Start a conversation below.</p>}

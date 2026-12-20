@@ -22,8 +22,42 @@ export async function onRequestPost({ request, env }, client = createClient) {
   const { data, error } = await db.auth.getUser(token);
   if (error || data.user?.id !== admin)
     return reply(403, "Administrator required");
-  const { uid, action, confirm } =
+  const { uid, action, confirm, email } =
     (await request.json().catch(() => null)) ?? {};
+  if (action === "invite") {
+    if (
+      typeof email !== "string" ||
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    )
+      return reply(400, "Enter a valid staff email.");
+    const invitation = await db.auth.admin.inviteUserByEmail(email, {
+      redirectTo: "https://cryptobitwallet.pages.dev/staff",
+    });
+    const person = invitation.data?.user;
+    if (
+      invitation.error ||
+      !person?.id ||
+      !person.invited_at ||
+      person.id === admin ||
+      person.email?.toLowerCase() !== email.toLowerCase() ||
+      person.email_confirmed_at
+    )
+      return reply(
+        409,
+        "Could not invite this address. For a registered user, grant staff access in the directory. Otherwise check Supabase email delivery.",
+      );
+    const saved = await db.from("support_staff").insert({ uid: person.id });
+    if (saved.error)
+      return reply(
+        409,
+        "Invitation sent, but staff access was not saved. Check the directory after email confirmation.",
+      );
+    return reply(
+      200,
+      "Invitation sent. Assign customers after the staff member confirms their email.",
+    );
+  }
   if (
     typeof uid !== "string" ||
     !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(uid) ||

@@ -9,12 +9,17 @@ test("PostgreSQL policies isolate two accounts and restrict both admin functions
   const admin = "d7c8c6d5-6bc1-41b9-936d-979469d277b7";
   const alice = crypto.randomUUID(),
     bob = crypto.randomUUID();
-  await db.exec(`create role anon; create role authenticated; create schema auth;
+  await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth;
  grant usage on schema auth to authenticated,anon;
  create function auth.uid() returns uuid language sql as $$ select current_setting('test.uid',true)::uuid $$;
  create table auth.users(id uuid primary key,email text,created_at timestamptz,last_sign_in_at timestamptz,email_confirmed_at timestamptz,banned_until timestamptz);
  insert into auth.users(id) values ('${alice}'),('${bob}'),('${admin}');`);
-  for (const path of ["setup.sql", "admin-update.sql", "dashboard.sql"])
+  for (const path of [
+    "setup.sql",
+    "admin-update.sql",
+    "dashboard.sql",
+    "staff.sql",
+  ])
     await db.exec(await readFile(new URL(path, import.meta.url), "utf8"));
   const rows = async (sql) => (await db.query(sql)).rows;
   const deny = (sql) => assert.rejects(rows(sql), { code: "42501" });
