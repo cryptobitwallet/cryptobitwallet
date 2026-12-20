@@ -1,3 +1,5 @@
+import { Portfolio, History } from "./Portfolio.jsx";
+import { Chat, Alerts } from "./Community.jsx";
 import React, { useState as state, useEffect as effect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
@@ -151,7 +153,7 @@ function App() {
                 [
                   ChartPie,
                   "Portfolio",
-                  "View ETH across connected accounts, one at a time.",
+                  "Track ETH, USDT, USDC and WBTC in USD.",
                 ],
                 [
                   ScanSearch,
@@ -202,6 +204,20 @@ function Dashboard({ user }) {
     window.dispatchEvent(new Event("eip6963:requestProvider"));
     return () => window.removeEventListener("eip6963:announceProvider", update);
   }, []);
+  const [active, allow] = state(null);
+  effect(() => {
+    let live = true;
+    async function check() {
+      const r = await db.rpc("active_member");
+      if (live) allow(r.error ? "error" : r.data);
+    }
+    check();
+    const id = setInterval(check, 30000);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, []);
   const request = React.useRef(0);
   async function refresh() {
     const token = ++request.current;
@@ -220,7 +236,7 @@ function Dashboard({ user }) {
     E(data);
     F("");
     if (tab === "Admin" && admin) {
-      let r = await db.rpc("admin_accounts_v2");
+      let r = await db.rpc("admin_directory");
       if (r.error?.code === "PGRST202") r = await db.rpc("admin_accounts");
       if (token !== request.current) return;
       if (r.error) F(r.error.message);
@@ -228,8 +244,13 @@ function Dashboard({ user }) {
     }
   }
   effect(() => {
+    if (active !== true) return;
     refresh();
-  }, [tab]);
+    if (tab === "Admin") {
+      const id = setInterval(refresh, 15000);
+      return () => clearInterval(id);
+    }
+  }, [tab, active]);
   async function record(kind, detail, network = "None") {
     const { error } = await db
       .from("wallet_events")
@@ -255,7 +276,7 @@ function Dashboard({ user }) {
   function watch(address, network) {
     return run(async () => W(await watchBalance(address, network)));
   }
-  async function connect(p, name) {
+  async function connect(p, name, refreshOnly = false) {
     if (!p) p = await pair(projectId);
     const provider = new BrowserProvider(p);
     const [address] = await provider.send("eth_requestAccounts", []);
@@ -265,7 +286,8 @@ function Dashboard({ user }) {
     const network = id === 1 ? "Ethereum" : "Sepolia";
     const balance = formatEther(await provider.getBalance(address));
     W({ address, network, balance, p, provider, name });
-    await record("Connection", address + " · " + name, network);
+    if (!refreshOnly)
+      await record("Connection", address + " · " + name, network);
   }
   effect(() => {
     if (!wallet?.p) return;
@@ -292,6 +314,16 @@ function Dashboard({ user }) {
     );
     await record("Payment", tx.hash, "Sepolia");
   }
+  if (active !== true)
+    return (
+      <p className="box">
+        {active === null
+          ? "Checking account…"
+          : active === false
+            ? "Account access is suspended or unavailable."
+            : "Cannot verify access. Check your connection and dashboard database setup, then reload."}
+      </p>
+    );
   const providers = [...discovered.values()];
   if (!providers.length && window.ethereum)
     providers.push({
@@ -302,9 +334,11 @@ function Dashboard({ user }) {
   return (
     <div className="grid gap-6 py-10">
       <small>{user.email}</small>
+      {admin && <Alerts db={db} />}
       <nav>
         {[
           "Portfolio",
+          "History",
           "Verify",
           "Pay",
           "Support",
@@ -315,6 +349,7 @@ function Dashboard({ user }) {
             disabled={busy}
             className={tab === t ? "active" : ""}
             onClick={() => {
+              if (t === tab) return;
               E([]);
               H("");
               T(t);
@@ -332,6 +367,10 @@ function Dashboard({ user }) {
           {error}
         </p>
       )}
+      {tab === "History" && <History db={db} wallet={wallet} events={events} />}
+      {tab === "Portfolio" && wallet?.network === "Ethereum" && (
+        <Portfolio key={wallet.address} wallet={wallet} />
+      )}
       {tab === "Portfolio" && (
         <section className="box">
           <h2>Wallet overview</h2>
@@ -340,7 +379,9 @@ function Dashboard({ user }) {
               <small>
                 {wallet.network} · {wallet.name}
               </small>
-              <h2>{wallet.balance} ETH</h2>
+              {wallet.network === "Sepolia" && (
+                <h2>{wallet.balance} test ETH</h2>
+              )}
               <p>{wallet.address}</p>
               <div className="row">
                 <button
@@ -348,10 +389,10 @@ function Dashboard({ user }) {
                   onClick={() =>
                     wallet.watchOnly
                       ? watch(wallet.address, wallet.network)
-                      : run(() => connect(wallet.p, wallet.name))
+                      : run(() => connect(wallet.p, wallet.name, true))
                   }
                 >
-                  Refresh balance
+                  Refresh balances
                 </button>
                 <button
                   disabled={busy}
@@ -493,25 +534,7 @@ function Dashboard({ user }) {
         </section>
       )}
       {tab === "Support" && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = e.target;
-            run(async () => {
-              if (await record("Support", f.note.value.trim())) {
-                M("Request sent to the administrator.");
-                f.reset();
-              }
-            });
-          }}
-        >
-          <h2>Contact support</h2>
-          <label>
-            Describe your issue. Leave out passwords, keys and recovery phrases.
-            <textarea required name="note" maxLength={500} />
-          </label>
-          <button disabled={busy}>Send request</button>
-        </form>
+        <Chat db={db} me={user.id} member={user.id} title="Support chat" />
       )}
       {busy && <p>Working…</p>}
       {msg && (
@@ -521,6 +544,9 @@ function Dashboard({ user }) {
       )}
       {admin && tab === "Admin" && (
         <Accounts
+          db={db}
+          me={user.id}
+          refresh={refresh}
           users={users}
           events={events}
           select={(id) => {

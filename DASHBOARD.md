@@ -1,0 +1,8 @@
+# Dashboard rollout
+
+1. Run dashboard.sql in the existing Supabase project before deploying. New installations need setup.sql and admin-update.sql first. The dashboard checks active_member on login. If the migration is missing, the dashboard will stay locked.
+2. In the Cloudflare Pages production settings add SUPABASE_SECRET_KEY as an encrypted server secret from Supabase project API keys. Keep this privileged key out of Git, chat, preview environments and all VITE variables. Only the account management function uses it. Restrict production deploy access to trusted maintainers.
+3. For recent on-chain history add ETHERSCAN_API_KEY as a separate encrypted production secret. Without it, app history and full explorer links remain available. Keep VITE_WALLETCONNECT_PROJECT_ID unchanged.
+4. Deploy the project including functions/api, with npm run build and dist. Vite alone does not serve Pages Functions. Verify both routes on Pages. Test suspension and restoration with a disposable account. Deletion removes the auth user, events and chat permanently. It cannot reverse blockchain transactions.
+5. Confirm two test users cannot read each other's messages. Admin replies are under Admin → Account directory → Open support chat. Alerts refresh every 30 seconds while signed in, chat every five seconds. Read status is local to this browser. Previous support submissions remain in the activity feed.
+6. Ethereum balances go to PublicNode, and History sends the address to the Pages function and Etherscan. Coinbase rates update every minute while Portfolio is open. Session charts reset when leaving the view. Sepolia uses test ETH only. The history feed covers the latest 20 normal transactions, excluding internal calls and separate token transfer logs.

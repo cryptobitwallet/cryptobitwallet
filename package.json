@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test payment.test.mjs verify.test.mjs access.test.mjs wallet.test.mjs",
+    "test": "node --test payment.test.mjs verify.test.mjs access.test.mjs wallet.test.mjs dashboard.test.mjs",
     "build": "vite build",
     "dev": "vite"
   },
