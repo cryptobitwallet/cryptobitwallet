@@ -15,6 +15,8 @@ export function reviewPayment(recipient, input) {
 }
 
 export async function sendTestPayment(wallet, review) {
+  if (wallet?.watchOnly)
+    throw Error("Read-only addresses cannot send payments.");
   const { provider, address, p } = wallet;
   const { to, amount } = reviewPayment(review.to, review.amount);
   if (BigInt(await p.request({ method: "eth_chainId" })) !== 11155111n)

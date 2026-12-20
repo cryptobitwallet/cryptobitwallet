@@ -1,0 +1,84 @@
+.chooser {
+  margin: auto;
+  padding: 0;
+  color: #f7f7ff;
+  border: 1px solid #ffffff24;
+  border-radius: 24px;
+  background: radial-gradient(circle at 0 0, #29204c, transparent 45%), #10111c;
+  width: min(460px, 94vw);
+  max-height: 92dvh;
+  box-shadow: 0 32px 90px #0009;
+}
+.chooser::backdrop {
+  background: #030510bf;
+  backdrop-filter: blur(7px);
+}
+body:has(.chooser[open]) {
+  overflow: hidden;
+}
+.chooser-body {
+  padding: clamp(16px, 4vw, 26px);
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.chooser-head,
+.chooser-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chooser-head {
+  margin-bottom: 10px;
+}
+.chooser-head h2 {
+  flex: 1;
+  font-size: 22px;
+  line-height: 1.2;
+}
+.chooser-head button {
+  padding: 9px;
+}
+.chooser-body .choice {
+  display: grid;
+  grid-template-columns: 26px 1fr 18px;
+  text-align: left;
+  padding: 15px;
+  background: #ffffff05;
+  transition: background 0.16s;
+  border-radius: 15px;
+}
+.chooser-body .choice:hover,
+.chooser-body .choice:focus-visible {
+  background: #8874ef20;
+  border-color: #9480ef;
+}
+.choice small {
+  font-weight: 400;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+.choice:nth-child(2) svg,
+.choice:nth-child(3) svg {
+  color: #80bbff;
+}
+.choice:nth-child(5) svg,
+.chooser-foot svg {
+  color: #64dac1;
+}
+.chooser-foot {
+  border-top: 1px solid #ffffff15;
+  padding-top: 15px;
+  margin-top: 7px;
+}
+.chooser-foot svg {
+  flex: none;
+}
+.chooser-body form {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.chooser-body [role="alert"] {
+  color: #ffb4be;
+}

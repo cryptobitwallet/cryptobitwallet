@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { BrowserProvider, formatEther, isHexString } from "ethers";
 import "./style.css";
+import WalletDialog from "./WalletDialog.jsx";
+import { watchBalance } from "./watch.mjs";
 import Accounts from "./Accounts.jsx";
 import { verify } from "./verify.mjs";
 import { pair, endPairing } from "./wallet.mjs";
@@ -250,6 +252,9 @@ function Dashboard({ user }) {
       B(false);
     }
   }
+  function watch(address, network) {
+    return run(async () => W(await watchBalance(address, network)));
+  }
   async function connect(p, name) {
     if (!p) p = await pair(projectId);
     const provider = new BrowserProvider(p);
@@ -263,7 +268,7 @@ function Dashboard({ user }) {
     await record("Connection", address + " · " + name, network);
   }
   effect(() => {
-    if (!wallet) return;
+    if (!wallet?.p) return;
     const reset = () => {
       W(null);
       V(null);
@@ -340,7 +345,11 @@ function Dashboard({ user }) {
               <div className="row">
                 <button
                   disabled={busy}
-                  onClick={() => run(() => connect(wallet.p, wallet.name))}
+                  onClick={() =>
+                    wallet.watchOnly
+                      ? watch(wallet.address, wallet.network)
+                      : run(() => connect(wallet.p, wallet.name))
+                  }
                 >
                   Refresh balance
                 </button>
@@ -349,53 +358,27 @@ function Dashboard({ user }) {
                   onClick={() =>
                     run(async () => {
                       W(null);
-                      if (wallet.p.isWalletConnect) await endPairing();
+                      if (wallet.p?.isWalletConnect) await endPairing();
                     })
                   }
                 >
-                  Disconnect from page
+                  {wallet.watchOnly ? "Stop viewing" : "Disconnect from page"}
                 </button>
               </div>
             </>
           ) : (
             <>
               <p>
-                Choose a wallet to share your public address. Your address,
-                network and provider will appear in admin activity.
+                Connect a wallet or view a public address. Connections share
+                your address, network and provider with the administrator.
               </p>
-              <div className="row">
-                {providers.map(({ provider, info }, i) => (
-                  <button
-                    disabled={busy}
-                    className="primary"
-                    key={i}
-                    onClick={() => run(() => connect(provider, info.name))}
-                  >
-                    <Wallet />
-                    {info.name}
-                  </button>
-                ))}
-                {projectId && (
-                  <button
-                    disabled={busy}
-                    onClick={() => run(() => connect(null, "WalletConnect"))}
-                  >
-                    WalletConnect · QR or mobile app
-                  </button>
-                )}
-              </div>
-              {projectId && (
-                <small>
-                  On mobile, choose your wallet app and return here after
-                  approval. On desktop, scan the QR code with your wallet.
-                </small>
-              )}
-              {!providers.length && !projectId && (
-                <p>
-                  Open this page in your wallet’s browser or install an Ethereum
-                  wallet extension and reload.
-                </p>
-              )}
+              <WalletDialog
+                providers={providers}
+                enabled={Boolean(projectId)}
+                busy={busy}
+                connect={(p, name) => run(() => connect(p, name))}
+                watch={watch}
+              />
             </>
           )}
         </section>
@@ -457,7 +440,12 @@ function Dashboard({ user }) {
       {tab === "Pay" && (
         <section className="box">
           <h2>Send Sepolia test ETH</h2>
-          {wallet?.network !== "Sepolia" ? (
+          {wallet?.watchOnly ? (
+            <p>
+              Read-only mode. Stop viewing this address in Portfolio and connect
+              a Sepolia wallet to send test ETH.
+            </p>
+          ) : wallet?.network !== "Sepolia" ? (
             <p>
               Switch your wallet to Sepolia and connect from Portfolio to make a
               test payment.
@@ -525,7 +513,7 @@ function Dashboard({ user }) {
           <button disabled={busy}>Send request</button>
         </form>
       )}
-      {busy && <p>Working… Check your wallet for any approval request.</p>}
+      {busy && <p>Working…</p>}
       {msg && (
         <p className="break-all" role="status">
           {msg}
