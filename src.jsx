@@ -9,13 +9,11 @@ import {
   ChartPie,
   ShieldCheck,
 } from "lucide-react";
-import {
-  BrowserProvider,
-  JsonRpcProvider,
-  formatEther,
-  isHexString,
-} from "ethers";
+import { BrowserProvider, formatEther, isHexString } from "ethers";
 import "./style.css";
+import Accounts from "./Accounts.jsx";
+import { verify } from "./verify.mjs";
+import { pair, endPairing } from "./wallet.mjs";
 import { reviewPayment, sendTestPayment } from "./payment.mjs";
 const db = createClient(
   "https://eltpdhttdrwpeajncvtq.supabase.co",
@@ -64,7 +62,12 @@ function App() {
           CryptoBitWallet
         </div>
         {user ? (
-          <button onClick={() => db.auth.signOut({ scope: "local" })}>
+          <button
+            onClick={async () => {
+              await db.auth.signOut({ scope: "local" });
+              await endPairing().catch(() => {});
+            }}
+          >
             Sign out
           </button>
         ) : (
@@ -190,7 +193,16 @@ function Dashboard({ user }) {
     [receipt, R] = state(null),
     [review, V] = state(null),
     [filter, H] = state("");
+  const [, redraw] = state(0);
+  effect(() => {
+    const update = () => redraw((n) => n + 1);
+    window.addEventListener("eip6963:announceProvider", update);
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    return () => window.removeEventListener("eip6963:announceProvider", update);
+  }, []);
+  const request = React.useRef(0);
   async function refresh() {
+    const token = ++request.current;
     let q = db
       .from("wallet_events")
       .select("*")
@@ -198,6 +210,7 @@ function Dashboard({ user }) {
       .limit(100);
     if (tab !== "Admin") q = q.eq("owner_id", user.id);
     const { data, error } = await q;
+    if (token !== request.current) return;
     if (error) {
       F("Activity unavailable. Check the Supabase setup and connection.");
       return;
@@ -205,7 +218,9 @@ function Dashboard({ user }) {
     E(data);
     F("");
     if (tab === "Admin" && admin) {
-      const r = await db.rpc("admin_accounts");
+      let r = await db.rpc("admin_accounts_v2");
+      if (r.error?.code === "PGRST202") r = await db.rpc("admin_accounts");
+      if (token !== request.current) return;
       if (r.error) F(r.error.message);
       else A(r.data);
     }
@@ -236,18 +251,7 @@ function Dashboard({ user }) {
     }
   }
   async function connect(p, name) {
-    if (!p) {
-      const { EthereumProvider } = await import(
-        "@walletconnect/ethereum-provider"
-      );
-      p = await EthereumProvider.init({
-        projectId,
-        chains: [1],
-        optionalChains: [11155111],
-        showQrModal: true,
-      });
-      await p.connect();
-    }
+    if (!p) p = await pair(projectId);
     const provider = new BrowserProvider(p);
     const [address] = await provider.send("eth_requestAccounts", []);
     const id = Number((await provider.getNetwork()).chainId);
@@ -271,32 +275,8 @@ function Dashboard({ user }) {
   }, [wallet]);
   async function lookup(hash, network) {
     R(null);
-    if (!isHexString(hash, 32))
-      throw Error("Enter a 0x-prefixed transaction hash with 64 hex digits.");
-    const main = network === "Ethereum";
-    const rpc = new JsonRpcProvider(
-      main
-        ? "https://ethereum-rpc.publicnode.com"
-        : "https://ethereum-sepolia-rpc.publicnode.com",
-      main ? 1 : 11155111,
-      { staticNetwork: true },
-    );
-    try {
-      const tx = await rpc.getTransaction(hash);
-      if (!tx) throw Error("Transaction not found on " + network);
-      const r = await rpc.getTransactionReceipt(hash);
-      R({
-        hash,
-        network,
-        status: !r ? "Pending" : r.status === 1 ? "Successful" : "Failed",
-        to: tx.to || "Contract creation",
-        amount: formatEther(tx.value),
-        from: tx.from,
-      });
-      await record("Lookup", hash, network);
-    } finally {
-      rpc.destroy();
-    }
+    R(await verify(hash, network));
+    await record("Lookup", hash, network);
   }
   async function pay() {
     const tx = await sendTestPayment(wallet, review);
@@ -330,6 +310,8 @@ function Dashboard({ user }) {
             disabled={busy}
             className={tab === t ? "active" : ""}
             onClick={() => {
+              E([]);
+              H("");
               T(t);
               M("");
               V(null);
@@ -367,7 +349,7 @@ function Dashboard({ user }) {
                   onClick={() =>
                     run(async () => {
                       W(null);
-                      if (wallet.p.isWalletConnect) await wallet.p.disconnect();
+                      if (wallet.p.isWalletConnect) await endPairing();
                     })
                   }
                 >
@@ -398,10 +380,16 @@ function Dashboard({ user }) {
                     disabled={busy}
                     onClick={() => run(() => connect(null, "WalletConnect"))}
                   >
-                    WalletConnect QR
+                    WalletConnect · QR or mobile app
                   </button>
                 )}
               </div>
+              {projectId && (
+                <small>
+                  On mobile, choose your wallet app and return here after
+                  approval. On desktop, scan the QR code with your wallet.
+                </small>
+              )}
               {!providers.length && !projectId && (
                 <p>
                   Open this page in your wallet’s browser or install an Ethereum
@@ -423,14 +411,20 @@ function Dashboard({ user }) {
           <h2>Verify transaction</h2>
           <label>
             Network
-            <select name="net">
+            <select disabled={busy} onChange={() => R(null)} name="net">
               <option>Ethereum</option>
               <option>Sepolia</option>
             </select>
           </label>
           <label>
             Transaction hash
-            <input required name="tx" placeholder="0x…" />
+            <input
+              disabled={busy}
+              onChange={() => R(null)}
+              required
+              name="tx"
+              placeholder="0x…"
+            />
           </label>
           <button disabled={busy} className="primary">
             Check on chain
@@ -443,6 +437,19 @@ function Dashboard({ user }) {
               <p>From {receipt.from}</p>
               <p>To {receipt.to}</p>
               <small>{receipt.hash}</small>
+              <small>Confirmations · {receipt.confirmations}</small>
+              <a
+                href={
+                  "https://" +
+                  (receipt.network === "Sepolia" ? "sepolia." : "") +
+                  "etherscan.io/tx/" +
+                  receipt.hash
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                View on explorer ↗
+              </a>
             </div>
           )}
         </form>
@@ -524,21 +531,17 @@ function Dashboard({ user }) {
           {msg}
         </p>
       )}
-      {tab === "Admin" && (
-        <section className="box">
-          <h2>Registered accounts · {users.length}</h2>
-          {users.map((u) => (
-            <details key={u.uid}>
-              <summary>{u.email}</summary>
-              <small>
-                {u.uid} · Joined {u.registered} · Last login{" "}
-                {u.last_login || "Never"}
-              </small>
-            </details>
-          ))}
-        </section>
+      {admin && tab === "Admin" && (
+        <Accounts
+          users={users}
+          events={events}
+          select={(id) => {
+            H(id);
+            document.getElementById("activity")?.scrollIntoView();
+          }}
+        />
       )}
-      <section className="box">
+      <section id="activity" className="box">
         <div className="row justify-between">
           <h2>{tab === "Admin" ? "All account activity" : "Your activity"}</h2>
           <button onClick={refresh}>Refresh</button>
@@ -553,14 +556,26 @@ function Dashboard({ user }) {
           value={filter}
           onChange={(e) => H(e.target.value)}
         />
-        {!events.length && <p>No activity to show.</p>}
+        {filter && <button onClick={() => H("")}>Clear filter</button>}
+        {!events.some((e) =>
+          [
+            e.owner_id,
+            e.kind,
+            e.detail,
+            e.network,
+            users.find((u) => u.uid === e.owner_id)?.email,
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(filter.toLowerCase()),
+        ) && <p>No matching recent activity.</p>}
         {events.map((e) => {
           const email =
             tab === "Admin"
               ? users.find((u) => u.uid === e.owner_id)?.email || e.owner_id
               : "";
           return (
-            [email, e.kind, e.detail, e.network]
+            [email, e.owner_id, e.kind, e.detail, e.network]
               .join(" ")
               .toLowerCase()
               .includes(filter.toLowerCase()) && (

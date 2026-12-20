@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test payment.test.mjs",
+    "test": "node --test payment.test.mjs verify.test.mjs access.test.mjs wallet.test.mjs",
     "build": "vite build",
     "dev": "vite"
   },
@@ -28,5 +28,8 @@
     "@reown/appkit-wallet": {
       "zod": "4.6.7"
     }
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }
